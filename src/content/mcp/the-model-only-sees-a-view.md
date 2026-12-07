@@ -112,6 +112,8 @@ function whyRefused(sql: string): string | undefined {
 
 I don't treat it as the security boundary. The database user has no write grants, so anything that slipped past would still be refused where it counts. It earns its place by failing fast, with a reason: "Send one statement at a time" is something a model can act on, while a raw permission error tells it far less. It's also deterministic, so it's cheap to test and behaves the same on the thousandth call as the first. I'll accept the occasional false alarm for that.
 
+Behind it sits a second, cheap step: asking the database to `EXPLAIN` the query. `EXPLAIN` parses it and resolves every table and column against the real schema, then stops without reading a row. It runs as the caller's own database user, so a column the view doesn't expose is just a column that doesn't exist. When it fails, the database's own message goes back to the model, which is usually enough for it to repair the query. I'm careful about what goes back, though: errors about the query do, and anything about my own infrastructure stays in the logs.
+
 ## What I'd keep
 
 I'd keep the order: views first, because they cost nobody anything, then the single invasive change, done slowly. The risky part of a security project is rarely the idea. It's the one step that touches people who didn't ask for it.

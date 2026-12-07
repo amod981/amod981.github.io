@@ -10,6 +10,8 @@ tags: ["MCP", "OAuth", "Cognito", "API Gateway", "Security"]
 
 Putting OAuth in front of an MCP server looks like a solved problem. There are specs for how a client discovers where to log in, how it proves who started the flow, and how it asks for a token. My server followed them. The identity provider claimed to. And it still didn't work, because every failure lived in the space *between* two systems that each followed the standard.
 
+I only needed any of this because of a transport change. Run locally over stdio, an MCP server is a private pipe and needs no authentication. Expose it over HTTP so a hosted client can reach it, and it's a public endpoint, so OAuth becomes the price of going remote.
+
 Three of those gaps taught me more than the specs did.
 
 ## The client that couldn't find its login

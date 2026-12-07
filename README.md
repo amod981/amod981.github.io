@@ -16,8 +16,6 @@ Blog posts live as Markdown in [`src/content/`](src/content/) so they read clean
 - [The Model Only Ever Sees a View](src/content/mcp/the-model-only-sees-a-view.md) — *5 min read*
 - [When the Standard Meets the Identity Provider](src/content/mcp/when-the-standard-meets-the-identity-provider.md) — *5 min read*
 - [Giving an LLM a Data Warehouse It Can Actually Query](src/content/mcp/data-warehouse-an-llm-can-query.md) — *6 min read*
-- [How to Check an LLM's SQL Before You Run It](src/content/mcp/checking-llm-sql-without-running-it.md) — *5 min read*
-- [Putting OAuth in Front of an MCP Server](src/content/mcp/oauth-in-front-of-an-mcp-server.md) — *6 min read*
 
 ### Data Engineering
 

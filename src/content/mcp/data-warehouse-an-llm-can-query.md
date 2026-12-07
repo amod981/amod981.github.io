@@ -1,6 +1,6 @@
 ---
 title: "Giving an LLM a Data Warehouse It Can Actually Query"
-description: "Point a language model at a raw database schema and it writes confident, wrong SQL. The fix isn't a bigger model — it's treating each table's documentation as a first-class resource. Here's the pattern I used with MCP."
+description: "Point a language model at a raw database schema and it writes confident, wrong SQL. The fix isn't a bigger model: it's serving each table's documentation on demand. Including the detour where my protocol-correct design left the docs unread."
 date: "2026-06-30"
 readTime: "6 min read"
 tags: ["MCP", "LLM", "Text-to-SQL", "Data Warehouse", "Context Engineering"]
@@ -23,11 +23,11 @@ It writes SQL immediately. The SQL is confident. And it's often subtly wrong, be
 
 None of that is in the DDL. It lives in the heads of the people who built the warehouse. If you don't write it down, the model guesses — and a plausible guess in analytics is worse than an error, because no one notices.
 
-## Treat each table as a documented resource
+## Document every table like an onboarding note
 
-The pattern that worked: **every table gets a hand-written data dictionary, and each one is exposed as its own resource** the model can pull in on demand. I used the Model Context Protocol (MCP) for this, but the idea is portable — what matters is that schema *documentation* is a first-class thing you serve, not an afterthought.
+The pattern that worked: **every table gets a hand-written data dictionary, and the model can pull in the one it needs, when it needs it.** I built it on the Model Context Protocol (MCP), but the idea is portable. What matters is that schema *documentation* is a first-class thing you serve, not an afterthought.
 
-Each table's doc reads less like DDL and more like an onboarding note for a new analyst:
+Each table's doc reads less like DDL and more like a note for a new analyst:
 
 ```markdown
 # orders
@@ -54,22 +54,42 @@ One row per `order_id`.
 
 That "Gotchas" section is the whole game. It's the tribal knowledge that turns a plausible query into a correct one, and it's exactly what a raw schema can never carry.
 
-## Why resources, and not one giant prompt
+## On demand, not one giant prompt
 
 You might ask: why not concatenate all of this into the system prompt and be done?
 
-Because a real warehouse has dozens of tables, and stuffing every table's documentation into every request is wasteful and, past a point, counterproductive — the model's attention gets diluted across tables irrelevant to the question. Exposing each table as a separate resource means the client can pull in only the handful relevant to the current question. The documentation for `orders` and `customers` shows up when someone asks about orders; the other forty tables stay out of the way.
+Because a real warehouse has dozens of tables, and stuffing every table's documentation into every request is wasteful and, past a point, counterproductive — the model's attention gets diluted across tables irrelevant to the question. Serving each table separately means the model pulls in only the handful relevant to the question. The docs for `orders` and `customers` show up when someone asks about orders; the other forty tables stay out of the way.
 
-The server side of this is deliberately boring. Each resource is just a name, a URI, and a function that returns its documentation:
+Adding a table to the warehouse should then mean adding one documentation file, not editing a 500-line prompt. That structure is what keeps it maintainable as the warehouse grows.
+
+## The detour: resources the model never read
+
+I started where the protocol points. MCP has a primitive for exactly this: [resources](https://modelcontextprotocol.io/specification/2025-06-18/server/resources), documents a server offers to a client by URI. A documentation file per table looked like a textbook resource, so that's what I built.
+
+It didn't work, and not because of anything in my code. Resources are *application-driven*: the spec leaves it to the host application to decide whether and how they reach the model, whether through a picker the user clicks, a heuristic, or not at all. Tools are the opposite, *model-driven*: the model sees them and calls them when it decides it needs to. When I connected Claude, my tools were picked up and used; my resources weren't. They had to be added by hand with the + button, every time, and the model never reached for them on its own. The docs sat on the server, correct and unread unless someone remembered to attach them.
+
+I wasn't the first to hit this. Some clients only support tools, and the usual workaround is to [put tools in front of your resources](https://gofastmcp.com/docs/servers/transforms/resources-as-tools). That's what I did. The same documentation now sits behind two tools: one that lists the tables, one that returns a table's doc.
 
 ```ts
-// one entry per table — registered in a loop, not by hand
-for (const resource of resources) {
-  server.resource(resource.name, resource.uri, async () => resource.read());
-}
+// Representative sketch. The docs are the same; only how the model reaches them changed.
+server.tool(
+  "list_tables",
+  "List the tables you can query, with one line on each.",
+  {},
+  async () => text(tables.map((t) => `${t.name}: ${t.summary}`).join("\n")),
+);
+
+server.tool(
+  "get_schema",
+  "Get the full documentation for one table: grain, key columns, gotchas.",
+  { table: z.string() },
+  async ({ table }) => text(docs[table] ?? "Unknown table. Call list_tables first."),
+);
 ```
 
-Keeping it a flat, uniform list matters more than it looks. Adding a new table to the warehouse should mean adding one documentation file and one registration — not touching a 500-line prompt. The structure is what keeps it maintainable as the warehouse grows.
+The list matters more than it looks. A model can't fetch what it doesn't know exists, so it needs an index it can call before it asks for anything.
+
+The lesson I took: "supports MCP" doesn't mean "supports every part of MCP." A design that's correct on paper but that the model can't reach is worse than a plainer one it can. Now I design for the weakest client on the path, and check what the model actually *sees* before I trust anything the spec says should work.
 
 ## The honest tradeoff
 

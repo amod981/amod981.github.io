@@ -30,7 +30,7 @@ const projects = [
   {
     title: "MCP Analytics Server",
     description:
-      "An MCP server that lets an LLM answer natural-language questions over a data warehouse — with per-table documentation as resources and schema-aware SQL guardrails.",
+      "A production MCP server that lets an LLM answer natural-language questions over a data warehouse — per-table documentation served on demand, access limited to purpose-built views, and layered guardrails on generated SQL.",
     to: "/blogs/mcp",
   },
 ];
